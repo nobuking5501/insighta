@@ -1,0 +1,79 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ユーザー認証状態のチェック
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // 自分のデータかどうか
+    function isOwner(userId) {
+      return request.auth.uid == userId;
+    }
+
+    // ========================================
+    // surveyResponses - 診断回答データ
+    // ========================================
+    match /surveyResponses/{responseId} {
+      // 作成: 認証済みユーザーが自分のデータのみ作成可能
+      allow create: if isSignedIn()
+                    && request.resource.data.userId == request.auth.uid;
+
+      // 読み取り: 自分のデータのみ
+      allow read: if isSignedIn()
+                  && resource.data.userId == request.auth.uid;
+
+      // 更新・削除: 禁止（診断結果は変更不可）
+      allow update, delete: if false;
+    }
+
+    // ========================================
+    // diagnosisResults - 診断結果
+    // ========================================
+    match /diagnosisResults/{resultId} {
+      // 作成: 認証済みユーザーが作成可能
+      allow create: if isSignedIn();
+
+      // 読み取り: 全員が閲覧可能（共有URL用）
+      // ※ セキュリティ要件が高い場合は制限を追加
+      allow read: if true;
+
+      // 更新・削除: 禁止
+      allow update, delete: if false;
+    }
+
+    // ========================================
+    // contacts - 問い合わせデータ
+    // ========================================
+    match /contacts/{contactId} {
+      // 作成: 認証済みユーザーが自分のデータのみ作成可能
+      allow create: if isSignedIn()
+                    && request.resource.data.userId == request.auth.uid;
+
+      // 読み取り: 自分のデータのみ
+      allow read: if isSignedIn()
+                  && resource.data.userId == request.auth.uid;
+
+      // 更新: 管理者のみ（status変更用）
+      // ※ 管理者機能実装時にカスタムクレームで制御
+      allow update: if false;
+
+      // 削除: 禁止
+      allow delete: if false;
+    }
+
+    // ========================================
+    // users - ユーザー情報（将来の拡張用）
+    // ========================================
+    match /users/{userId} {
+      allow read, write: if isSignedIn() && isOwner(userId);
+    }
+
+    // その他のコレクションへのアクセスは全て拒否
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
